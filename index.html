@@ -23,12 +23,16 @@
                 display: flex; flex-direction: column; align-items: center; justify-content: center;
                 text-align: center; padding: 24px;
             }
+            .receipt-sheet {
+                width: 100%; max-width: 420px; margin: 0 auto; padding: 16px;
+                font-family: monospace; font-size: 12px;
+            }
         }
     </style>
 </head>
 <body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col">
 
-    <!-- AUTH MODAL (Sign In & Business Registration via Supabase Auth) -->
+    <!-- AUTH MODAL -->
     <div id="auth-modal" class="fixed inset-0 z-50 bg-slate-900/75 backdrop-blur-sm flex items-center justify-center p-4 no-print">
         <div class="bg-white w-full max-w-md rounded-2xl border border-slate-200 shadow-2xl overflow-hidden">
             <div class="p-5 bg-indigo-600 text-white flex items-center justify-between">
@@ -36,7 +40,7 @@
                     <div class="bg-white/15 p-2 rounded-xl"><i data-lucide="shield-check" class="w-6 h-6"></i></div>
                     <div>
                         <h2 class="text-lg font-bold leading-tight">VeriTrace SaaS</h2>
-                        <p class="text-[11px] text-indigo-100">Powered by HOLYLAND GLOBAL TECH SOLUTIONS LTD</p>
+                        <p class="text-[11px] text-indigo-100">Powered by HOLYLAND GLOBAL TECH SOLUTIONS LIMITED</p>
                     </div>
                 </div>
             </div>
@@ -85,12 +89,26 @@
                             <option value="Bank Transfer">Bank Transfer</option>
                             <option value="Card">Debit / Credit Card</option>
                         </select>
-                        <input type="number" id="pay-amount" required min="1" placeholder="Amount (TZS)" class="px-3 py-2 rounded-xl border text-sm">
+                        <input type="number" id="pay-amount" required min="1" placeholder="Amount" class="px-3 py-2 rounded-xl border text-sm">
                     </div>
                     <input type="text" id="pay-reference" required placeholder="Transaction Reference / Receipt ID" class="w-full px-3 py-2 rounded-xl border text-sm">
                     <button type="submit" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-2.5 rounded-xl text-sm">Submit Payment for Verification</button>
                 </form>
             </div>
+        </div>
+    </div>
+
+    <!-- RECEIPT MODAL -->
+    <div id="receipt-modal" class="hidden fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4 no-print">
+        <div class="bg-white w-full max-w-md rounded-2xl border shadow-2xl overflow-hidden">
+            <div class="px-5 py-3.5 bg-slate-900 text-white flex justify-between items-center">
+                <h3 class="font-bold text-sm">Receipt & QR Verification</h3>
+                <div class="flex gap-2">
+                    <button onclick="printCurrentReceipt()" class="text-xs bg-indigo-600 px-3 py-1 rounded-lg font-bold">Print</button>
+                    <button onclick="document.getElementById('receipt-modal').classList.add('hidden')" class="text-xs bg-white/15 px-2.5 py-1 rounded-lg">Close</button>
+                </div>
+            </div>
+            <div id="receipt-body" class="p-5 font-mono text-xs space-y-3"></div>
         </div>
     </div>
 
@@ -106,6 +124,19 @@
                     </div>
                 </div>
                 <div class="flex items-center gap-2 flex-wrap justify-end">
+                    <select id="select-currency" onchange="changeCurrency(this.value)" class="text-xs font-semibold bg-slate-50 px-2 py-1.5 rounded-full border">
+                        <option value="TZS">TZS</option>
+                        <option value="USD">USD</option>
+                        <option value="KES">KES</option>
+                        <option value="UGX">UGX</option>
+                        <option value="EUR">EUR</option>
+                        <option value="GBP">GBP</option>
+                    </select>
+                    <select id="select-lang" onchange="changeLang(this.value)" class="text-xs font-semibold bg-slate-50 px-2 py-1.5 rounded-full border">
+                        <option value="en">EN</option>
+                        <option value="sw">SW</option>
+                        <option value="fr">FR</option>
+                    </select>
                     <button onclick="openBillingModal()" id="sub-status-badge" class="hidden text-xs font-bold px-3 py-1.5 rounded-full border"></button>
                     <button onclick="refreshAppData()" class="text-xs font-semibold text-slate-700 px-3 py-1.5 rounded-full border bg-white hover:bg-slate-50">Refresh</button>
                     <select id="select-active-branch" onchange="changeActiveBranch(this.value)" class="hidden text-xs font-semibold bg-indigo-50 text-indigo-800 px-2.5 py-1.5 rounded-full border border-indigo-200"></select>
@@ -114,13 +145,13 @@
                 </div>
             </div>
             <nav id="nav-tabs" class="flex gap-2 overflow-x-auto pb-2.5 pt-1">
-                <button onclick="switchTab('dashboard')" id="tab-dashboard" class="tab-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-indigo-600 text-white whitespace-nowrap">Dashboard</button>
-                <button onclick="switchTab('catalog')" id="tab-catalog" class="tab-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 whitespace-nowrap">Catalog & Stock</button>
-                <button onclick="switchTab('scanner')" id="tab-scanner" class="tab-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 whitespace-nowrap">POS Sale / Return</button>
-                <button onclick="switchTab('stocktake')" id="tab-stocktake" class="tab-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 whitespace-nowrap">Stock Taking</button>
-                <button onclick="switchTab('history')" id="tab-history" class="tab-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 whitespace-nowrap">Daily Cash & History</button>
-                <button onclick="switchTab('qr-print')" id="tab-qr-print" class="tab-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 whitespace-nowrap">Print QR</button>
-                <button onclick="switchTab('users')" id="tab-users" class="tab-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 whitespace-nowrap">Branches & Staff</button>
+                <button onclick="switchTab('dashboard')" id="tab-dashboard" data-i18n="dashboard" class="tab-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-indigo-600 text-white whitespace-nowrap">Dashboard</button>
+                <button onclick="switchTab('catalog')" id="tab-catalog" data-i18n="catalog" class="tab-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 whitespace-nowrap">Catalog & Stock</button>
+                <button onclick="switchTab('scanner')" id="tab-scanner" data-i18n="pos" class="tab-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 whitespace-nowrap">POS Sale / Return</button>
+                <button onclick="switchTab('stocktake')" id="tab-stocktake" data-i18n="stocktake" class="tab-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 whitespace-nowrap">Stock Taking</button>
+                <button onclick="switchTab('history')" id="tab-history" data-i18n="history" class="tab-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 whitespace-nowrap">Daily Cash & History</button>
+                <button onclick="switchTab('qr-print')" id="tab-qr-print" data-i18n="printQr" class="tab-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 whitespace-nowrap">Print QR</button>
+                <button onclick="switchTab('users')" id="tab-users" data-i18n="users" class="tab-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 whitespace-nowrap">Branches & Staff</button>
                 <button onclick="switchTab('hgtsl')" id="tab-hgtsl" class="hidden tab-btn px-3.5 py-1.5 rounded-xl text-xs font-bold bg-amber-50 text-amber-800 border border-amber-300 whitespace-nowrap">HGTSL Admin</button>
             </nav>
         </div>
@@ -129,7 +160,6 @@
     <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-full px-4 sm:px-0 no-print"></div>
 
     <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 no-print space-y-5">
-        <!-- SUBSCRIPTION EXPIRY BANNER -->
         <div id="expired-banner" class="hidden p-4 rounded-2xl border-2 border-rose-300 bg-rose-50 text-rose-900 flex flex-wrap justify-between items-center gap-3">
             <div>
                 <p class="font-bold text-sm">Subscription Inactive or Expired</p>
@@ -143,7 +173,7 @@
             <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
                 <div class="bg-white p-4 rounded-2xl border"><p class="text-xs text-slate-500">Available In Stock</p><h3 id="stat-in-stock" class="text-2xl font-bold mt-1">0</h3></div>
                 <div class="bg-white p-4 rounded-2xl border"><p class="text-xs text-slate-500">Sold Today</p><h3 id="stat-sold-today" class="text-2xl font-bold text-emerald-600 mt-1">0</h3></div>
-                <div class="bg-white p-4 rounded-2xl border"><p class="text-xs text-slate-500">Cash Collected Today</p><h3 id="stat-cash-today" class="text-2xl font-bold text-teal-700 mt-1">Tshs 0</h3></div>
+                <div class="bg-white p-4 rounded-2xl border"><p class="text-xs text-slate-500">Cash Collected Today</p><h3 id="stat-cash-today" class="text-2xl font-bold text-teal-700 mt-1">TZS 0</h3></div>
                 <div class="bg-white p-4 rounded-2xl border"><p class="text-xs text-slate-500">Branch / Staff Quota</p><h3 id="stat-quotas" class="text-base font-bold text-indigo-700 mt-2">-</h3></div>
             </div>
             <div class="bg-white rounded-2xl border overflow-x-auto">
@@ -156,45 +186,96 @@
         </section>
 
         <!-- 2. CATALOG & STOCK -->
-        <section id="view-catalog" class="hidden grid grid-cols-1 lg:grid-cols-2 gap-5">
-            <form id="form-create-model" class="bg-white p-5 rounded-2xl border space-y-3">
-                <h2 class="font-bold">1. Register Product</h2>
-                <input type="text" id="input-brand" required placeholder="Brand" class="w-full px-3 py-2 rounded-xl border text-sm">
-                <input type="text" id="input-category" required placeholder="Category (e.g. Smartphone, LCD, Groceries)" class="w-full px-3 py-2 rounded-xl border text-sm">
-                <input type="text" id="input-model" required placeholder="Product / Model Name" class="w-full px-3 py-2 rounded-xl border text-sm">
-                <input type="number" id="input-price" required min="1" step="0.01" placeholder="Retail Price (Tshs)" class="w-full px-3 py-2 rounded-xl border text-sm">
-                <button type="submit" class="w-full bg-slate-900 text-white font-semibold py-2.5 rounded-xl text-sm">Save Product</button>
-            </form>
-            <form id="form-bulk-stock" class="bg-white p-5 rounded-2xl border space-y-3">
-                <h2 class="font-bold">2. Generate Bulk Stock & Tenant-Scoped QRs</h2>
-                <select id="select-stock-model" required class="w-full px-3 py-2 rounded-xl border text-sm bg-white"></select>
-                <input type="number" id="input-quantity" required min="1" max="500" value="10" class="w-full px-3 py-2 rounded-xl border text-sm">
-                <button type="submit" class="w-full bg-emerald-600 text-white font-semibold py-2.5 rounded-xl text-sm">Generate Unique QRs</button>
-            </form>
+        <section id="view-catalog" class="hidden space-y-5">
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                <form id="form-create-model" class="bg-white p-5 rounded-2xl border space-y-3">
+                    <h2 class="font-bold">1. Register Product</h2>
+                    <input type="text" id="input-brand" required placeholder="Brand" class="w-full px-3 py-2 rounded-xl border text-sm">
+                    <input type="text" id="input-category" required placeholder="Category (e.g. Smartphone, LCD, Groceries)" class="w-full px-3 py-2 rounded-xl border text-sm">
+                    <input type="text" id="input-model" required placeholder="Product / Model Name" class="w-full px-3 py-2 rounded-xl border text-sm">
+                    <input type="number" id="input-price" required min="1" step="0.01" placeholder="Retail Price" class="w-full px-3 py-2 rounded-xl border text-sm">
+                    <button type="submit" class="w-full bg-slate-900 text-white font-semibold py-2.5 rounded-xl text-sm">Save Product</button>
+                </form>
+                <form id="form-bulk-stock" class="bg-white p-5 rounded-2xl border space-y-3">
+                    <h2 class="font-bold">2. Generate Bulk Stock & Tenant-Scoped QRs</h2>
+                    <select id="select-stock-model" required class="w-full px-3 py-2 rounded-xl border text-sm bg-white"></select>
+                    <input type="number" id="input-quantity" required min="1" max="500" value="10" class="w-full px-3 py-2 rounded-xl border text-sm">
+                    <button type="submit" class="w-full bg-emerald-600 text-white font-semibold py-2.5 rounded-xl text-sm">Generate Unique QRs</button>
+                </form>
+            </div>
+            <div class="bg-white rounded-2xl border overflow-x-auto">
+                <div class="p-4 border-b flex flex-wrap justify-between items-center gap-2">
+                    <h2 class="font-bold text-sm">Registered Stock Units</h2>
+                    <input type="text" id="catalog-search" oninput="renderCatalogTable()" placeholder="Filter by serial or product..." class="px-3 py-1.5 rounded-xl border text-xs w-60">
+                </div>
+                <table class="w-full text-left text-xs">
+                    <thead class="bg-slate-50 border-b"><tr><th class="px-4 py-2">Serial QR</th><th class="px-4 py-2">Product</th><th class="px-4 py-2">Category</th><th class="px-4 py-2">Status</th><th class="px-4 py-2 text-right">Price</th></tr></thead>
+                    <tbody id="catalog-units-table" class="divide-y"></tbody>
+                </table>
+            </div>
         </section>
 
-        <!-- 3. POS SCANNER -->
-        <section id="view-scanner" class="hidden max-w-2xl mx-auto bg-white p-5 rounded-2xl border space-y-4">
-            <div class="flex gap-2">
-                <button id="mode-sell" onclick="setScanMode('SELL')" class="flex-1 py-2.5 rounded-xl text-sm font-bold bg-emerald-600 text-white">SELL ITEM</button>
-                <button id="mode-return" onclick="setScanMode('RETURN')" class="flex-1 py-2.5 rounded-xl text-sm font-bold bg-slate-100 text-slate-700">RETURN ITEM</button>
+        <!-- 3. POS SCANNER + CART -->
+        <section id="view-scanner" class="hidden grid grid-cols-1 lg:grid-cols-3 gap-5">
+            <div class="lg:col-span-2 bg-white p-5 rounded-2xl border space-y-4">
+                <div class="flex gap-2">
+                    <button id="mode-sell" onclick="setScanMode('SELL')" class="flex-1 py-2.5 rounded-xl text-sm font-bold bg-emerald-600 text-white">SELL ITEM</button>
+                    <button id="mode-return" onclick="setScanMode('RETURN')" class="flex-1 py-2.5 rounded-xl text-sm font-bold bg-slate-100 text-slate-700">RETURN ITEM</button>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                    <button onclick="startCamera('pos-reader', 'POS')" class="px-3.5 py-2 bg-slate-900 text-white text-xs font-bold rounded-xl">Start Camera</button>
+                    <button onclick="stopCamera('pos-reader')" class="px-3.5 py-2 bg-slate-100 text-slate-700 text-xs font-bold rounded-xl">Stop Camera</button>
+                    <label class="px-3.5 py-2 bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-bold rounded-xl cursor-pointer">
+                        Upload QR Image
+                        <input type="file" accept="image/*" class="hidden" onchange="scanFile(this, 'POS')">
+                    </label>
+                </div>
+                <div id="pos-reader" class="rounded-xl overflow-hidden border bg-slate-950 min-h-[180px]"></div>
+                <div class="flex gap-2">
+                    <input type="text" id="manual-serial-input" placeholder="Scan QR or enter Serial..." class="flex-1 px-3 py-2 rounded-xl border text-sm font-mono uppercase">
+                    <button onclick="addToPosCart(document.getElementById('manual-serial-input').value)" class="px-4 py-2 bg-indigo-600 text-white text-sm font-bold rounded-xl">Add to Cart</button>
+                </div>
+                <div id="scan-result-box" class="hidden p-4 rounded-xl border text-sm"></div>
             </div>
-            <div class="flex gap-2">
-                <input type="text" id="manual-serial-input" placeholder="Scan QR or enter Serial..." class="flex-1 px-3 py-2 rounded-xl border text-sm font-mono uppercase">
-                <button onclick="handleVerifiedScan(document.getElementById('manual-serial-input').value, 'POS')" class="px-4 py-2 bg-indigo-600 text-white text-sm font-bold rounded-xl">Process</button>
+            <div class="bg-white p-5 rounded-2xl border space-y-4 flex flex-col justify-between">
+                <div class="space-y-3">
+                    <h3 class="font-bold text-sm">POS Cart (<span id="pos-cart-count">0</span>)</h3>
+                    <div id="pos-cart-list" class="divide-y text-xs max-h-64 overflow-y-auto"></div>
+                </div>
+                <div class="border-t pt-4 space-y-3">
+                    <select id="pos-payment-method" class="w-full px-3 py-2 rounded-xl border text-sm bg-white">
+                        <option value="Cash">Cash</option>
+                        <option value="Mobile Money">Mobile Money</option>
+                        <option value="Card">Card</option>
+                        <option value="Bank Transfer">Bank Transfer</option>
+                    </select>
+                    <div class="flex justify-between font-bold text-sm"><span>Total</span><span id="pos-cart-total">TZS 0</span></div>
+                    <button onclick="checkoutPosCart()" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 rounded-xl text-sm">Complete Checkout & Receipt</button>
+                    <button onclick="clearPosCart()" class="w-full bg-slate-100 text-slate-700 font-semibold py-2 rounded-xl text-xs">Clear Cart</button>
+                </div>
             </div>
-            <div id="scan-result-box" class="hidden p-4 rounded-xl border text-sm"></div>
         </section>
 
         <!-- 4. STOCK TAKING -->
         <section id="view-stocktake" class="hidden bg-white p-5 rounded-2xl border space-y-4">
             <div class="flex flex-wrap justify-between items-center gap-3">
-                <h2 class="font-bold">Branch Stock Taking</h2>
-                <div class="flex gap-2">
+                <div>
+                    <h2 class="font-bold">Branch Stock Taking</h2>
+                    <p id="stocktake-summary" class="text-xs text-slate-500">Verified: 0 • Missing: 0</p>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                    <button onclick="startCamera('st-reader', 'STOCKTAKE')" class="px-3 py-2 bg-slate-900 text-white text-xs font-bold rounded-xl">Camera</button>
+                    <button onclick="stopCamera('st-reader')" class="px-3 py-2 bg-slate-100 text-slate-700 text-xs font-bold rounded-xl">Stop</button>
+                    <label class="px-3 py-2 bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-bold rounded-xl cursor-pointer">
+                        Image QR
+                        <input type="file" accept="image/*" class="hidden" onchange="scanFile(this, 'STOCKTAKE')">
+                    </label>
                     <input type="text" id="st-serial-input" placeholder="Audit Serial QR..." class="px-3 py-2 rounded-xl border text-sm font-mono uppercase">
                     <button onclick="handleVerifiedScan(document.getElementById('st-serial-input').value, 'STOCKTAKE')" class="px-4 py-2 bg-indigo-600 text-white text-xs font-bold rounded-xl">Verify Scan</button>
+                    <button onclick="resetStocktake()" class="px-3 py-2 bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold rounded-xl">Reset</button>
                 </div>
             </div>
+            <div id="st-reader" class="rounded-xl overflow-hidden border bg-slate-950 max-w-md"></div>
             <div class="overflow-x-auto">
                 <table class="w-full text-left text-sm">
                     <thead class="bg-slate-50 border-b"><tr><th class="px-4 py-2">Serial QR</th><th class="px-4 py-2">Product</th><th class="px-4 py-2">Status</th><th class="px-4 py-2">Audit</th></tr></thead>
@@ -205,13 +286,19 @@
 
         <!-- 5. DAILY CASH HISTORY -->
         <section id="view-history" class="hidden bg-white p-5 rounded-2xl border space-y-4">
-            <div class="flex justify-between items-center">
-                <h2 class="font-bold">Daily Cash Ledger</h2>
-                <input type="date" id="history-date-picker" onchange="renderDailyHistory()" class="px-3 py-2 rounded-xl border text-sm">
+            <div class="flex flex-wrap justify-between items-center gap-3">
+                <div>
+                    <h2 class="font-bold">Daily Cash Ledger</h2>
+                    <p id="history-net-total" class="text-xs font-semibold text-teal-700">Net Total: TZS 0</p>
+                </div>
+                <div class="flex gap-2">
+                    <input type="date" id="history-date-picker" onchange="renderDailyHistory()" class="px-3 py-2 rounded-xl border text-sm">
+                    <button onclick="exportHistoryCsv()" class="px-3.5 py-2 bg-slate-900 text-white text-xs font-bold rounded-xl">Export CSV</button>
+                </div>
             </div>
             <div class="overflow-x-auto">
                 <table class="w-full text-left text-sm">
-                    <thead class="bg-slate-50 border-b"><tr><th class="px-4 py-2">Time</th><th class="px-4 py-2">Type</th><th class="px-4 py-2">Serial</th><th class="px-4 py-2">Item</th><th class="px-4 py-2 text-right">Amount</th></tr></thead>
+                    <thead class="bg-slate-50 border-b"><tr><th class="px-4 py-2">Time</th><th class="px-4 py-2">Type</th><th class="px-4 py-2">Serial</th><th class="px-4 py-2">Item</th><th class="px-4 py-2">Method</th><th class="px-4 py-2 text-right">Amount</th></tr></thead>
                     <tbody id="history-table-body" class="divide-y"></tbody>
                 </table>
             </div>
@@ -221,12 +308,12 @@
         <section id="view-qr-print" class="hidden space-y-4">
             <div class="bg-white p-4 rounded-2xl border flex justify-between items-center">
                 <h2 class="font-bold text-sm">Printable QR Labels (1 per Paper)</h2>
-                <button onclick="window.print()" class="bg-indigo-600 text-white px-4 py-2 rounded-xl text-xs font-bold">Print Sheets</button>
+                <button onclick="preparePrintSheetsAndPrint()" class="bg-indigo-600 text-white px-4 py-2 rounded-xl text-xs font-bold">Print Sheets</button>
             </div>
             <div id="qr-grid-preview" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4"></div>
         </section>
 
-        <!-- 7. BRANCHES & STAFF (WITH BACKEND QUOTA ENFORCEMENT) -->
+        <!-- 7. BRANCHES & STAFF -->
         <section id="view-users" class="hidden grid grid-cols-1 lg:grid-cols-2 gap-5">
             <div class="bg-white p-5 rounded-2xl border space-y-4">
                 <h2 class="font-bold">Create Branch (Package-Limited)</h2>
@@ -240,6 +327,17 @@
             </div>
             <div class="bg-white p-5 rounded-2xl border space-y-4">
                 <h2 class="font-bold">Authorized Staff Members</h2>
+                <form id="form-invite-staff" class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <input type="text" id="staff-name" required placeholder="Staff Full Name" class="px-3 py-2 rounded-xl border text-xs">
+                    <input type="email" id="staff-email" required placeholder="Staff Email" class="px-3 py-2 rounded-xl border text-xs">
+                    <select id="staff-role" class="px-3 py-2 rounded-xl border text-xs bg-white">
+                        <option value="CASHIER">Cashier</option>
+                        <option value="STORE_KEEPER">Store Keeper</option>
+                        <option value="MANAGER">Manager</option>
+                        <option value="SYSTEM_ADMIN">System Admin</option>
+                    </select>
+                    <button type="submit" class="bg-emerald-600 text-white font-bold py-2 rounded-xl text-xs">Add Staff</button>
+                </form>
                 <div id="users-list" class="divide-y text-sm"></div>
             </div>
         </section>
@@ -250,7 +348,7 @@
                 <div class="bg-white p-4 rounded-2xl border"><p class="text-xs text-slate-500">Total Businesses</p><h3 id="hgtsl-total-biz" class="text-2xl font-bold mt-1">0</h3></div>
                 <div class="bg-white p-4 rounded-2xl border"><p class="text-xs text-slate-500">Active Subscriptions</p><h3 id="hgtsl-active-subs" class="text-2xl font-bold text-emerald-600 mt-1">0</h3></div>
                 <div class="bg-white p-4 rounded-2xl border"><p class="text-xs text-slate-500">Pending Payments</p><h3 id="hgtsl-pending-pay" class="text-2xl font-bold text-amber-600 mt-1">0</h3></div>
-                <div class="bg-white p-4 rounded-2xl border"><p class="text-xs text-slate-500">Total Verified Revenue</p><h3 id="hgtsl-revenue" class="text-xl font-bold text-indigo-700 mt-1">Tshs 0</h3></div>
+                <div class="bg-white p-4 rounded-2xl border"><p class="text-xs text-slate-500">Total Verified Revenue</p><h3 id="hgtsl-revenue" class="text-xl font-bold text-indigo-700 mt-1">TZS 0</h3></div>
             </div>
             <div class="bg-white rounded-2xl border overflow-x-auto">
                 <div class="p-4 border-b font-bold text-sm">Registered Tenant Businesses</div>
@@ -276,25 +374,22 @@
         const SUPABASE_ANON_KEY = 'sb_publishable_Jmixt9m2zT4Ua-01ghCCBQ_2tJU07TP';
         const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
-        const state = {
-            session: null,
-            membership: null,
-            business: null,
-            subscription: null,
-            plan: null,
-            isPlatformAdmin: false,
-            activeBranchId: null,
-            branches: [],
-            memberships: [],
-            models: [],
-            devices: [],
-            logs: [],
-            plans: [],
-            scannedSet: new Set(),
-            scanMode: 'SELL'
+        const I18N = {
+            en: { dashboard: 'Dashboard', catalog: 'Catalog & Stock', pos: 'POS Sale / Return', stocktake: 'Stock Taking', history: 'Daily Cash & History', printQr: 'Print QR', users: 'Branches & Staff' },
+            sw: { dashboard: 'Dashibodi', catalog: 'Bidhaa & Stoo', pos: 'Mauzo / Marejesho', stocktake: 'Ukaguzi Stoo', history: 'Daftari la Fedha', printQr: 'Chapisha QR', users: 'Matawi & Wafanyakazi' },
+            fr: { dashboard: 'Tableau', catalog: 'Catalogue & Stock', pos: 'Caisse / Retour', stocktake: 'Inventaire', history: 'Caisse Journalière', printQr: 'Imprimer QR', users: 'Agences & Staff' }
         };
 
-        const fmt = (v) => `Tshs ${Number(v || 0).toLocaleString(undefined, { maximumFractionDigits: 0 })}`;
+        const state = {
+            session: null, membership: null, business: null, subscription: null, plan: null,
+            isPlatformAdmin: false, activeBranchId: null, branches: [], memberships: [],
+            models: [], devices: [], logs: [], plans: [], historyRows: [],
+            scannedSet: new Set(), posCart: [], scanMode: 'SELL',
+            currency: 'TZS', lang: 'en', activeTab: 'dashboard',
+            scanners: {}, lastReceiptHtml: ''
+        };
+
+        const fmt = (v) => `${state.currency} ${Number(v || 0).toLocaleString(undefined, { maximumFractionDigits: 0 })}`;
         const todayIso = () => new Date().toISOString().slice(0, 10);
         const toast = (msg, err = false) => {
             const el = document.createElement('div');
@@ -303,6 +398,26 @@
             document.getElementById('toast-container').appendChild(el);
             setTimeout(() => el.remove(), 4500);
         };
+
+        function isSubscriptionActive() {
+            if (state.isPlatformAdmin) return true;
+            return state.subscription?.status === 'ACTIVE' && new Date(state.subscription.expiry_date) >= new Date();
+        }
+        function guardWrite() {
+            if (!isSubscriptionActive()) {
+                toast('Subscription inactive or expired. Renew in Billing to perform writes.', true);
+                openBillingModal();
+                return false;
+            }
+            return true;
+        }
+
+        function changeCurrency(c) { state.currency = c; updateDashboard(); refreshModelSelect(); renderCatalogTable(); renderPosCart(); renderDailyHistory(); }
+        function changeLang(l) {
+            state.lang = l;
+            const dict = I18N[l] || I18N.en;
+            document.querySelectorAll('[data-i18n]').forEach(el => { if (dict[el.dataset.i18n]) el.textContent = dict[el.dataset.i18n]; });
+        }
 
         function switchAuthTab(t) {
             document.getElementById('form-login').classList.toggle('hidden', t !== 'login');
@@ -321,9 +436,10 @@
 
         document.getElementById('form-login').addEventListener('submit', async (e) => {
             e.preventDefault();
-            const email = document.getElementById('login-email').value.trim();
-            const password = document.getElementById('login-password').value;
-            const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
+            const { data, error } = await supabaseClient.auth.signInWithPassword({
+                email: document.getElementById('login-email').value.trim(),
+                password: document.getElementById('login-password').value
+            });
             if (error) return toast(error.message, true);
             await bootstrapSession(data.session);
         });
@@ -399,16 +515,17 @@
             state.logs = logRes.data || [];
             if (!state.activeBranchId) state.activeBranchId = state.membership?.branch_id || state.branches[0]?.id || null;
 
-            const isSubActive = state.subscription?.status === 'ACTIVE' && new Date(state.subscription.expiry_date) >= new Date();
-            document.getElementById('expired-banner').classList.toggle('hidden', isSubActive);
+            const active = isSubscriptionActive();
+            document.getElementById('expired-banner').classList.toggle('hidden', active);
             const badge = document.getElementById('sub-status-badge');
             badge.classList.remove('hidden');
-            badge.textContent = `${state.plan?.name || 'No Plan'} • ${isSubActive ? 'ACTIVE' : (state.subscription?.status || 'EXPIRED')}`;
-            badge.className = `text-xs font-bold px-3 py-1.5 rounded-full border ${isSubActive ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-rose-50 text-rose-700 border-rose-200'}`;
+            badge.textContent = `${state.plan?.name || 'No Plan'} • ${active ? 'ACTIVE' : (state.subscription?.status || 'EXPIRED')}`;
+            badge.className = `text-xs font-bold px-3 py-1.5 rounded-full border ${active ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-rose-50 text-rose-700 border-rose-200'}`;
 
             renderBranchSwitcher();
             updateDashboard();
             refreshModelSelect();
+            renderCatalogTable();
             renderBranchesAndStaff();
             renderPrintableQRs();
         }
@@ -420,7 +537,7 @@
             sel.value = state.activeBranchId || 'ALL';
             document.getElementById('header-branch-subtitle').textContent = state.business.legal_name;
         }
-        function changeActiveBranch(id) { state.activeBranchId = id; updateDashboard(); refreshModelSelect(); }
+        function changeActiveBranch(id) { state.activeBranchId = id; updateDashboard(); refreshModelSelect(); renderCatalogTable(); renderStocktakeTable(); renderPrintableQRs(); }
         function inBranch(bid) { return state.activeBranchId === 'ALL' || !state.activeBranchId || bid === state.activeBranchId; }
 
         function updateDashboard() {
@@ -441,8 +558,21 @@
             document.getElementById('select-stock-model').innerHTML = state.models.map(m => `<option value="${m.id}">${m.brand} ${m.name} — ${fmt(m.price)}</option>`).join('');
         }
 
+        function renderCatalogTable() {
+            const q = (document.getElementById('catalog-search')?.value || '').trim().toLowerCase();
+            const rows = state.devices.filter(d => inBranch(d.branch_id)).filter(d => {
+                const m = state.models.find(x => x.id === d.model_id);
+                return !q || d.serial.toLowerCase().includes(q) || `${m?.brand || ''} ${m?.name || ''}`.toLowerCase().includes(q);
+            }).slice(0, 120);
+            document.getElementById('catalog-units-table').innerHTML = rows.map(d => {
+                const m = state.models.find(x => x.id === d.model_id);
+                return `<tr><td class="px-4 py-2 font-mono">${d.serial}</td><td class="px-4 py-2">${m?.brand || ''} ${m?.name || ''}</td><td class="px-4 py-2">${m?.category || ''}</td><td class="px-4 py-2 font-bold ${d.status === 'IN_STOCK' ? 'text-emerald-600' : 'text-slate-500'}">${d.status}</td><td class="px-4 py-2 text-right">${fmt(m?.price || 0)}</td></tr>`;
+            }).join('');
+        }
+
         document.getElementById('form-create-model').addEventListener('submit', async (e) => {
             e.preventDefault();
+            if (!guardWrite()) return;
             const branchId = state.activeBranchId !== 'ALL' ? state.activeBranchId : state.branches[0]?.id;
             const { error } = await supabaseClient.from('models').insert([{
                 id: 'm_' + Date.now(), business_id: state.business.id, branch_id: branchId,
@@ -457,6 +587,7 @@
 
         document.getElementById('form-bulk-stock').addEventListener('submit', async (e) => {
             e.preventDefault();
+            if (!guardWrite()) return;
             const m = state.models.find(x => x.id === document.getElementById('select-stock-model').value);
             const qty = parseInt(document.getElementById('input-quantity').value, 10);
             if (!m) return;
@@ -479,41 +610,173 @@
             document.getElementById('mode-return').className = m === 'RETURN' ? 'flex-1 py-2.5 rounded-xl text-sm font-bold bg-amber-600 text-white' : 'flex-1 py-2.5 rounded-xl text-sm font-bold bg-slate-100 text-slate-700';
         }
 
-        async function handleVerifiedScan(raw, ctx) {
+        async function startCamera(readerId, ctx) {
+            if (state.scanners[readerId]) return;
+            const scanner = new Html5Qrcode(readerId);
+            state.scanners[readerId] = scanner;
+            try {
+                await scanner.start({ facingMode: 'environment' }, { fps: 10, qrbox: 220 }, (decoded) => {
+                    if (ctx === 'POS') addToPosCart(decoded);
+                    else handleVerifiedScan(decoded, 'STOCKTAKE');
+                });
+            } catch (err) {
+                toast('Camera access failed: ' + err, true);
+                delete state.scanners[readerId];
+            }
+        }
+
+        async function stopCamera(readerId) {
+            const scanner = state.scanners[readerId];
+            if (!scanner) return;
+            await scanner.stop().catch(() => {});
+            await scanner.clear().catch(() => {});
+            delete state.scanners[readerId];
+        }
+
+        async function scanFile(input, ctx) {
+            const file = input.files?.[0];
+            if (!file) return;
+            const tempId = 'file-qr-temp';
+            let el = document.getElementById(tempId);
+            if (!el) { el = document.createElement('div'); el.id = tempId; el.className = 'hidden'; document.body.appendChild(el); }
+            const scanner = new Html5Qrcode(tempId);
+            try {
+                const decoded = await scanner.scanFile(file, true);
+                if (ctx === 'POS') addToPosCart(decoded);
+                else handleVerifiedScan(decoded, 'STOCKTAKE');
+            } catch {
+                toast('Could not read a valid QR from image.', true);
+            } finally {
+                await scanner.clear().catch(() => {});
+                input.value = '';
+            }
+        }
+
+        function addToPosCart(raw) {
             const serial = String(raw || '').trim().toUpperCase();
+            if (!serial) return;
             const dev = state.devices.find(d => d.serial === serial);
             if (!dev) return toast(`Item not found in your business: ${serial}`, true);
-            if (ctx === 'STOCKTAKE') { state.scannedSet.add(serial); renderStocktakeTable(); return toast(`Verified ${serial}`); }
+            const expectedStatus = state.scanMode === 'SELL' ? 'IN_STOCK' : 'SOLD';
+            if (dev.status !== expectedStatus) return toast(`Cannot ${state.scanMode}: ${serial} is ${dev.status}`, true);
+            if (state.posCart.some(x => x.serial === serial)) return toast(`${serial} is already in cart.`, true);
             const mod = state.models.find(m => m.id === dev.model_id);
-            const nextStatus = state.scanMode === 'SELL' ? 'SOLD' : 'IN_STOCK';
-            if (dev.status === nextStatus) return toast(`Item is already ${nextStatus}`, true);
-            const { error } = await supabaseClient.from('devices').update({ status: nextStatus }).eq('serial', serial).eq('business_id', state.business.id);
-            if (error) return toast(error.message, true);
-            await supabaseClient.from('daily_cash_history').insert([{
-                business_id: state.business.id, branch_id: dev.branch_id, entry_date: todayIso(),
-                entry_time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-                type: state.scanMode === 'SELL' ? 'SOLD' : 'RETURN', serial, item_label: `${mod?.brand || ''} ${mod?.name || ''}`,
-                payment_method: state.scanMode === 'SELL' ? 'Cash' : 'Refund', currency: 'TZS', amount: mod?.price || 0, actor: state.membership.full_name
-            }]);
-            document.getElementById('scan-result-box').classList.remove('hidden');
-            document.getElementById('scan-result-box').textContent = `${state.scanMode} verified: ${serial} (${fmt(mod?.price || 0)})`;
+            state.posCart.push({ serial, branchId: dev.branch_id, label: `${mod?.brand || ''} ${mod?.name || ''}`, price: Number(mod?.price || 0), mode: state.scanMode });
+            document.getElementById('manual-serial-input').value = '';
+            renderPosCart();
+            toast(`Added ${serial} to cart.`);
+        }
+
+        function removeFromPosCart(serial) { state.posCart = state.posCart.filter(x => x.serial !== serial); renderPosCart(); }
+        function clearPosCart() { state.posCart = []; renderPosCart(); }
+
+        function renderPosCart() {
+            document.getElementById('pos-cart-count').textContent = state.posCart.length;
+            const total = state.posCart.reduce((s, x) => s + (x.mode === 'SELL' ? x.price : -x.price), 0);
+            document.getElementById('pos-cart-total').textContent = fmt(total);
+            document.getElementById('pos-cart-list').innerHTML = state.posCart.length
+                ? state.posCart.map(x => `<div class="py-2 flex justify-between items-center gap-2"><div><p class="font-mono font-bold">${x.serial}</p><p class="text-slate-500">${x.label} (${x.mode})</p></div><div class="flex items-center gap-2"><span class="font-bold">${fmt(x.price)}</span><button onclick="removeFromPosCart('${x.serial}')" class="text-rose-600 font-bold">×</button></div></div>`).join('')
+                : '<p class="py-4 text-slate-400 text-center">Cart is empty</p>';
+        }
+
+        async function checkoutPosCart() {
+            if (!guardWrite()) return;
+            if (!state.posCart.length) return toast('Add at least one item to cart.', true);
+            const method = document.getElementById('pos-payment-method').value;
+            const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            const receiptNo = 'VT-' + Date.now().toString().slice(-6);
+
+            for (const item of state.posCart) {
+                const nextStatus = item.mode === 'SELL' ? 'SOLD' : 'IN_STOCK';
+                const { error } = await supabaseClient.from('devices').update({ status: nextStatus }).eq('serial', item.serial).eq('business_id', state.business.id);
+                if (error) return toast(error.message, true);
+                await supabaseClient.from('daily_cash_history').insert([{
+                    business_id: state.business.id, branch_id: item.branchId, entry_date: todayIso(), entry_time: nowTime,
+                    type: item.mode === 'SELL' ? 'SOLD' : 'RETURN', serial: item.serial, item_label: item.label,
+                    payment_method: item.mode === 'SELL' ? method : 'Refund', currency: state.currency, amount: item.price,
+                    actor: state.membership.full_name
+                }]);
+            }
+
+            const total = state.posCart.reduce((s, x) => s + (x.mode === 'SELL' ? x.price : -x.price), 0);
+            const itemsHtml = state.posCart.map(x => `<div class="flex justify-between"><span>${x.serial} • ${x.label}</span><span>${fmt(x.price)}</span></div>`).join('');
+            const html = `
+                <div class="text-center border-b pb-2">
+                    <p class="font-bold text-sm">${state.business.legal_name}</p>
+                    <p>Receipt: ${receiptNo} • ${todayIso()} ${nowTime}</p>
+                    <p>Cashier: ${state.membership.full_name} • ${method}</p>
+                </div>
+                <div class="space-y-1 py-2 border-b">${itemsHtml}</div>
+                <div class="flex justify-between font-bold text-sm pt-1"><span>TOTAL</span><span>${fmt(total)}</span></div>
+                <div id="receipt-qr" class="flex justify-center pt-3"></div>
+            `;
+            state.lastReceiptHtml = html;
+            document.getElementById('receipt-body').innerHTML = html;
+            document.getElementById('receipt-modal').classList.remove('hidden');
+            setTimeout(() => new QRCode(document.getElementById('receipt-qr'), { text: `${state.business.business_code}|${receiptNo}|${total}`, width: 110, height: 110 }), 0);
+
+            clearPosCart();
             await refreshAppData();
         }
 
+        function printCurrentReceipt() {
+            const printArea = document.getElementById('print-area');
+            printArea.innerHTML = `<div class="receipt-sheet">${state.lastReceiptHtml}</div>`;
+            window.print();
+        }
+
+        async function handleVerifiedScan(raw, ctx) {
+            if (!guardWrite()) return;
+            const serial = String(raw || '').trim().toUpperCase();
+            const dev = state.devices.find(d => d.serial === serial);
+            if (!dev) return toast(`Item not found in your business: ${serial}`, true);
+            if (ctx === 'STOCKTAKE') {
+                state.scannedSet.add(serial);
+                document.getElementById('st-serial-input').value = '';
+                renderStocktakeTable();
+                return toast(`Verified ${serial}`);
+            }
+            addToPosCart(serial);
+        }
+
+        function resetStocktake() { state.scannedSet.clear(); renderStocktakeTable(); toast('Stocktake session reset.'); }
+
         function renderStocktakeTable() {
-            document.getElementById('stocktake-table-body').innerHTML = state.devices.filter(d => inBranch(d.branch_id)).map(d => {
+            const scoped = state.devices.filter(d => inBranch(d.branch_id));
+            let verified = 0, missing = 0;
+            document.getElementById('stocktake-table-body').innerHTML = scoped.map(d => {
                 const m = state.models.find(x => x.id === d.model_id);
-                const audit = d.status === 'SOLD' ? 'Sold' : state.scannedSet.has(d.serial) ? 'Verified' : 'MISSING';
+                const isVerified = state.scannedSet.has(d.serial);
+                const audit = d.status === 'SOLD' ? 'Sold' : isVerified ? 'Verified' : 'MISSING';
+                if (audit === 'Verified') verified++;
+                if (audit === 'MISSING') missing++;
                 return `<tr><td class="px-4 py-2 font-mono">${d.serial}</td><td class="px-4 py-2">${m?.brand || ''} ${m?.name || ''}</td><td class="px-4 py-2">${d.status}</td><td class="px-4 py-2 font-bold ${audit === 'MISSING' ? 'text-rose-600' : 'text-emerald-600'}">${audit}</td></tr>`;
             }).join('');
+            document.getElementById('stocktake-summary').textContent = `Verified: ${verified} • Missing: ${missing}`;
         }
 
         async function renderDailyHistory() {
             const d = document.getElementById('history-date-picker').value || todayIso();
-            const { data } = await supabaseClient.from('daily_cash_history').select('*').eq('business_id', state.business.id).eq('entry_date', d).order('created_at', { ascending: false });
-            document.getElementById('history-table-body').innerHTML = (data || []).map(r =>
-                `<tr><td class="px-4 py-2 font-mono text-xs">${r.entry_time}</td><td class="px-4 py-2 font-bold">${r.type}</td><td class="px-4 py-2 font-mono text-xs">${r.serial}</td><td class="px-4 py-2">${r.item_label}</td><td class="px-4 py-2 text-right font-bold">${fmt(r.amount)}</td></tr>`
+            let q = supabaseClient.from('daily_cash_history').select('*').eq('business_id', state.business.id).eq('entry_date', d).order('created_at', { ascending: false });
+            if (state.activeBranchId && state.activeBranchId !== 'ALL') q = q.eq('branch_id', state.activeBranchId);
+            const { data } = await q;
+            state.historyRows = data || [];
+            const net = state.historyRows.reduce((s, r) => s + (r.type === 'SOLD' ? Number(r.amount) : r.type === 'RETURN' ? -Number(r.amount) : 0), 0);
+            document.getElementById('history-net-total').textContent = `Net Total: ${fmt(net)}`;
+            document.getElementById('history-table-body').innerHTML = state.historyRows.map(r =>
+                `<tr><td class="px-4 py-2 font-mono text-xs">${r.entry_time}</td><td class="px-4 py-2 font-bold">${r.type}</td><td class="px-4 py-2 font-mono text-xs">${r.serial}</td><td class="px-4 py-2">${r.item_label}</td><td class="px-4 py-2 text-xs">${r.payment_method || ''}</td><td class="px-4 py-2 text-right font-bold">${fmt(r.amount)}</td></tr>`
             ).join('');
+        }
+
+        function exportHistoryCsv() {
+            if (!state.historyRows.length) return toast('No rows to export.', true);
+            const header = ['Date', 'Time', 'Type', 'Serial', 'Item', 'Method', 'Currency', 'Amount', 'Actor'];
+            const lines = [header.join(','), ...state.historyRows.map(r => [r.entry_date, r.entry_time, r.type, r.serial, `"${r.item_label}"`, r.payment_method || '', r.currency || state.currency, r.amount, `"${r.actor || ''}"`].join(','))];
+            const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = `veritrace-cash-${document.getElementById('history-date-picker').value || todayIso()}.csv`;
+            a.click();
         }
 
         function renderPrintableQRs() {
@@ -529,8 +792,16 @@
             });
         }
 
+        function preparePrintSheetsAndPrint() {
+            renderPrintableQRs();
+            setTimeout(() => window.print(), 120);
+        }
+
         document.getElementById('form-create-branch').addEventListener('submit', async (e) => {
             e.preventDefault();
+            if (!guardWrite()) return;
+            const maxB = state.subscription?.custom_max_branches ?? state.plan?.max_branches ?? 0;
+            if (state.branches.length >= maxB) return toast(`Branch quota reached (${maxB}). Upgrade plan to add more.`, true);
             const { error } = await supabaseClient.from('branches').insert([{
                 id: 'br_' + Date.now(), business_id: state.business.id,
                 name: document.getElementById('new-branch-name').value.trim(),
@@ -541,9 +812,35 @@
             e.target.reset(); toast('Branch created!'); await refreshAppData();
         });
 
+        document.getElementById('form-invite-staff').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (!guardWrite()) return;
+            const maxE = state.subscription?.custom_max_employees ?? state.plan?.max_employees ?? 0;
+            if (state.memberships.length >= maxE) return toast(`Staff quota reached (${maxE}). Upgrade plan to add more.`, true);
+            const branchId = state.activeBranchId !== 'ALL' ? state.activeBranchId : state.branches[0]?.id;
+            const { error } = await supabaseClient.from('business_memberships').insert([{
+                business_id: state.business.id, branch_id: branchId,
+                full_name: document.getElementById('staff-name').value.trim(),
+                email: document.getElementById('staff-email').value.trim().toLowerCase(),
+                role: document.getElementById('staff-role').value, status: 'ACTIVE'
+            }]);
+            if (error) return toast(error.message, true);
+            e.target.reset(); toast('Staff member added.'); await refreshAppData();
+        });
+
+        async function toggleStaffStatus(id, currentStatus) {
+            if (!guardWrite()) return;
+            const next = currentStatus === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE';
+            const { error } = await supabaseClient.from('business_memberships').update({ status: next }).eq('id', id).eq('business_id', state.business.id);
+            if (error) return toast(error.message, true);
+            toast(`Staff status updated to ${next}.`); await refreshAppData();
+        }
+
         function renderBranchesAndStaff() {
             document.getElementById('branches-list').innerHTML = state.branches.map(b => `<div class="py-2 flex justify-between"><span><strong>${b.name}</strong> (${b.code})</span><span class="text-xs text-slate-500">${b.location || ''}</span></div>`).join('');
-            document.getElementById('users-list').innerHTML = state.memberships.map(m => `<div class="py-2 flex justify-between"><span><strong>${m.full_name}</strong> (${m.role})</span><span class="text-xs text-slate-500">${m.email}</span></div>`).join('');
+            document.getElementById('users-list').innerHTML = state.memberships.map(m =>
+                `<div class="py-2 flex justify-between items-center gap-2"><div><strong>${m.full_name}</strong> (${m.role})<p class="text-xs text-slate-500">${m.email}</p></div><button onclick="toggleStaffStatus('${m.id}', '${m.status}')" class="text-xs px-2.5 py-1 rounded-lg border font-semibold ${m.status === 'ACTIVE' ? 'text-amber-700 border-amber-200 bg-amber-50' : 'text-emerald-700 border-emerald-200 bg-emerald-50'}">${m.status}</button></div>`
+            ).join('');
         }
 
         function openBillingModal() {
@@ -562,7 +859,7 @@
             const { error } = await supabaseClient.from('payment_records').insert([{
                 business_id: state.business.id, subscription_id: state.subscription?.id,
                 amount: parseFloat(document.getElementById('pay-amount').value),
-                currency: 'TZS', method: document.getElementById('pay-method').value,
+                currency: state.currency, method: document.getElementById('pay-method').value,
                 reference: document.getElementById('pay-reference').value.trim(), status: 'PENDING'
             }]);
             if (error) return toast(error.message, true);
@@ -599,10 +896,22 @@
         }
 
         function switchTab(tab) {
+            state.activeTab = tab;
+            if (tab !== 'scanner') stopCamera('pos-reader');
+            if (tab !== 'stocktake') stopCamera('st-reader');
             document.querySelectorAll('main > section').forEach(s => s.classList.add('hidden'));
             document.getElementById(`view-${tab}`).classList.remove('hidden');
+            document.querySelectorAll('.tab-btn').forEach(btn => {
+                if (btn.id === 'tab-hgtsl') return;
+                btn.className = btn.id === `tab-${tab}`
+                    ? 'tab-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-indigo-600 text-white whitespace-nowrap'
+                    : 'tab-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 whitespace-nowrap';
+            });
+            if (tab === 'catalog') renderCatalogTable();
+            if (tab === 'scanner') renderPosCart();
             if (tab === 'stocktake') renderStocktakeTable();
             if (tab === 'history') renderDailyHistory();
+            if (tab === 'qr-print') renderPrintableQRs();
             if (tab === 'hgtsl') loadHgtslDashboard();
         }
 
