@@ -1,0 +1,620 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VeriTrace SaaS - Multi-Tenant QR Inventory, POS & Audit Control</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        @media print {
+            body * { visibility: hidden; }
+            #print-area, #print-area * { visibility: visible; }
+            #print-area { position: absolute; left: 0; top: 0; width: 100%; display: block !important; }
+            .no-print { display: none !important; }
+            .qr-single-sheet {
+                page-break-after: always; break-after: page;
+                width: 100%; min-height: 92vh;
+                display: flex; flex-direction: column; align-items: center; justify-content: center;
+                text-align: center; padding: 24px;
+            }
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col">
+
+    <!-- AUTH MODAL (Sign In & Business Registration via Supabase Auth) -->
+    <div id="auth-modal" class="fixed inset-0 z-50 bg-slate-900/75 backdrop-blur-sm flex items-center justify-center p-4 no-print">
+        <div class="bg-white w-full max-w-md rounded-2xl border border-slate-200 shadow-2xl overflow-hidden">
+            <div class="p-5 bg-indigo-600 text-white flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <div class="bg-white/15 p-2 rounded-xl"><i data-lucide="shield-check" class="w-6 h-6"></i></div>
+                    <div>
+                        <h2 class="text-lg font-bold leading-tight">VeriTrace SaaS</h2>
+                        <p class="text-[11px] text-indigo-100">Powered by HOLYLAND GLOBAL TECH SOLUTIONS LTD</p>
+                    </div>
+                </div>
+            </div>
+            <div class="grid grid-cols-2 border-b text-xs font-bold">
+                <button id="auth-tab-login" onclick="switchAuthTab('login')" class="py-3 bg-indigo-50 text-indigo-700 border-b-2 border-indigo-600">Sign In</button>
+                <button id="auth-tab-register" onclick="switchAuthTab('register')" class="py-3 text-slate-500 border-b-2 border-transparent">Register Business</button>
+            </div>
+            <form id="form-login" class="p-6 space-y-4">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Email</label>
+                    <input type="email" id="login-email" required placeholder="user@company.com" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-indigo-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Password</label>
+                    <input type="password" id="login-password" required placeholder="••••••••" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-indigo-500">
+                </div>
+                <button type="submit" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-2.5 rounded-xl text-sm">Sign In Securely</button>
+            </form>
+            <form id="form-register-business" class="hidden p-6 space-y-3 max-h-[75vh] overflow-y-auto">
+                <input type="text" id="reg-owner-name" required placeholder="Your Full Name" class="w-full px-3.5 py-2 rounded-xl border text-sm">
+                <input type="email" id="reg-email" required placeholder="Work Email" class="w-full px-3.5 py-2 rounded-xl border text-sm">
+                <input type="password" id="reg-password" required minlength="6" placeholder="Password (min 6 chars)" class="w-full px-3.5 py-2 rounded-xl border text-sm">
+                <input type="text" id="reg-legal-name" required placeholder="Registered Business Name" class="w-full px-3.5 py-2 rounded-xl border text-sm">
+                <input type="text" id="reg-phone" required placeholder="Phone (e.g. +255...)" class="w-full px-3.5 py-2 rounded-xl border text-sm">
+                <input type="text" id="reg-address" placeholder="Address / City" class="w-full px-3.5 py-2 rounded-xl border text-sm">
+                <select id="reg-plan-code" class="w-full px-3.5 py-2 rounded-xl border text-sm bg-white"></select>
+                <button type="submit" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-2.5 rounded-xl text-sm">Create Business Account</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- BILLING & RENEWAL MODAL -->
+    <div id="billing-modal" class="hidden fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4 no-print">
+        <div class="bg-white w-full max-w-lg rounded-2xl border shadow-2xl overflow-hidden">
+            <div class="px-5 py-4 bg-indigo-600 text-white flex justify-between items-center">
+                <h3 class="font-bold text-sm">Subscription, Quotas & Payment</h3>
+                <button onclick="document.getElementById('billing-modal').classList.add('hidden')" class="text-xs bg-white/15 px-2.5 py-1 rounded-lg">Close</button>
+            </div>
+            <div class="p-5 space-y-4">
+                <div id="billing-summary" class="p-4 rounded-xl bg-slate-50 border text-sm space-y-1"></div>
+                <form id="form-submit-payment" class="space-y-3 border-t pt-4">
+                    <h4 class="font-bold text-sm">Submit Payment Reference for Renewal / Activation</h4>
+                    <div class="grid grid-cols-2 gap-3">
+                        <select id="pay-method" class="px-3 py-2 rounded-xl border text-sm bg-white">
+                            <option value="Mobile Money">Mobile Money (M-Pesa/Tigo/Airtel)</option>
+                            <option value="Bank Transfer">Bank Transfer</option>
+                            <option value="Card">Debit / Credit Card</option>
+                        </select>
+                        <input type="number" id="pay-amount" required min="1" placeholder="Amount (TZS)" class="px-3 py-2 rounded-xl border text-sm">
+                    </div>
+                    <input type="text" id="pay-reference" required placeholder="Transaction Reference / Receipt ID" class="w-full px-3 py-2 rounded-xl border text-sm">
+                    <button type="submit" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-2.5 rounded-xl text-sm">Submit Payment for Verification</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- HEADER -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 no-print">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6">
+            <div class="flex justify-between items-center h-16 gap-3">
+                <div class="flex items-center gap-3">
+                    <div class="bg-indigo-600 text-white p-2 rounded-xl"><i data-lucide="shield-check" class="w-5 h-5"></i></div>
+                    <div>
+                        <h1 class="font-bold text-base text-slate-900 leading-tight">VeriTrace <span id="header-biz-code" class="text-[11px] font-mono bg-indigo-50 text-indigo-700 px-1.5 py-0.5 rounded ml-1"></span></h1>
+                        <p class="text-[11px] text-slate-500" id="header-branch-subtitle">Multi-Tenant QR Inventory</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2 flex-wrap justify-end">
+                    <button onclick="openBillingModal()" id="sub-status-badge" class="hidden text-xs font-bold px-3 py-1.5 rounded-full border"></button>
+                    <button onclick="refreshAppData()" class="text-xs font-semibold text-slate-700 px-3 py-1.5 rounded-full border bg-white hover:bg-slate-50">Refresh</button>
+                    <select id="select-active-branch" onchange="changeActiveBranch(this.value)" class="hidden text-xs font-semibold bg-indigo-50 text-indigo-800 px-2.5 py-1.5 rounded-full border border-indigo-200"></select>
+                    <span id="current-user-label" class="text-xs font-semibold text-slate-700 px-2"></span>
+                    <button id="btn-logout" onclick="logoutUser()" class="hidden text-xs font-semibold text-rose-600 px-2.5 py-1.5 rounded-full border border-rose-200 bg-white">Logout</button>
+                </div>
+            </div>
+            <nav id="nav-tabs" class="flex gap-2 overflow-x-auto pb-2.5 pt-1">
+                <button onclick="switchTab('dashboard')" id="tab-dashboard" class="tab-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-indigo-600 text-white whitespace-nowrap">Dashboard</button>
+                <button onclick="switchTab('catalog')" id="tab-catalog" class="tab-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 whitespace-nowrap">Catalog & Stock</button>
+                <button onclick="switchTab('scanner')" id="tab-scanner" class="tab-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 whitespace-nowrap">POS Sale / Return</button>
+                <button onclick="switchTab('stocktake')" id="tab-stocktake" class="tab-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 whitespace-nowrap">Stock Taking</button>
+                <button onclick="switchTab('history')" id="tab-history" class="tab-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 whitespace-nowrap">Daily Cash & History</button>
+                <button onclick="switchTab('qr-print')" id="tab-qr-print" class="tab-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 whitespace-nowrap">Print QR</button>
+                <button onclick="switchTab('users')" id="tab-users" class="tab-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 whitespace-nowrap">Branches & Staff</button>
+                <button onclick="switchTab('hgtsl')" id="tab-hgtsl" class="hidden tab-btn px-3.5 py-1.5 rounded-xl text-xs font-bold bg-amber-50 text-amber-800 border border-amber-300 whitespace-nowrap">HGTSL Admin</button>
+            </nav>
+        </div>
+    </header>
+
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-full px-4 sm:px-0 no-print"></div>
+
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 no-print space-y-5">
+        <!-- SUBSCRIPTION EXPIRY BANNER -->
+        <div id="expired-banner" class="hidden p-4 rounded-2xl border-2 border-rose-300 bg-rose-50 text-rose-900 flex flex-wrap justify-between items-center gap-3">
+            <div>
+                <p class="font-bold text-sm">Subscription Inactive or Expired</p>
+                <p class="text-xs">Your data is safely preserved. Operational writes are locked until renewed or approved by HGTSL.</p>
+            </div>
+            <button onclick="openBillingModal()" class="px-4 py-2 bg-rose-600 text-white text-xs font-bold rounded-xl">Renew / Submit Payment</button>
+        </div>
+
+        <!-- 1. DASHBOARD -->
+        <section id="view-dashboard" class="space-y-4">
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                <div class="bg-white p-4 rounded-2xl border"><p class="text-xs text-slate-500">Available In Stock</p><h3 id="stat-in-stock" class="text-2xl font-bold mt-1">0</h3></div>
+                <div class="bg-white p-4 rounded-2xl border"><p class="text-xs text-slate-500">Sold Today</p><h3 id="stat-sold-today" class="text-2xl font-bold text-emerald-600 mt-1">0</h3></div>
+                <div class="bg-white p-4 rounded-2xl border"><p class="text-xs text-slate-500">Cash Collected Today</p><h3 id="stat-cash-today" class="text-2xl font-bold text-teal-700 mt-1">Tshs 0</h3></div>
+                <div class="bg-white p-4 rounded-2xl border"><p class="text-xs text-slate-500">Branch / Staff Quota</p><h3 id="stat-quotas" class="text-base font-bold text-indigo-700 mt-2">-</h3></div>
+            </div>
+            <div class="bg-white rounded-2xl border overflow-x-auto">
+                <div class="p-4 border-b flex justify-between items-center"><h2 class="font-bold text-sm">Stock Summary by Product</h2><span id="dashboard-branch-badge" class="text-xs font-bold text-indigo-700"></span></div>
+                <table class="w-full text-left text-sm">
+                    <thead class="bg-slate-50 text-slate-500 border-b"><tr><th class="px-4 py-2.5">Brand & Product</th><th class="px-4 py-2.5">Category</th><th class="px-4 py-2.5">In Stock</th><th class="px-4 py-2.5">Sold</th><th class="px-4 py-2.5">Unit Price</th></tr></thead>
+                    <tbody id="dashboard-model-table" class="divide-y"></tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- 2. CATALOG & STOCK -->
+        <section id="view-catalog" class="hidden grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <form id="form-create-model" class="bg-white p-5 rounded-2xl border space-y-3">
+                <h2 class="font-bold">1. Register Product</h2>
+                <input type="text" id="input-brand" required placeholder="Brand" class="w-full px-3 py-2 rounded-xl border text-sm">
+                <input type="text" id="input-category" required placeholder="Category (e.g. Smartphone, LCD, Groceries)" class="w-full px-3 py-2 rounded-xl border text-sm">
+                <input type="text" id="input-model" required placeholder="Product / Model Name" class="w-full px-3 py-2 rounded-xl border text-sm">
+                <input type="number" id="input-price" required min="1" step="0.01" placeholder="Retail Price (Tshs)" class="w-full px-3 py-2 rounded-xl border text-sm">
+                <button type="submit" class="w-full bg-slate-900 text-white font-semibold py-2.5 rounded-xl text-sm">Save Product</button>
+            </form>
+            <form id="form-bulk-stock" class="bg-white p-5 rounded-2xl border space-y-3">
+                <h2 class="font-bold">2. Generate Bulk Stock & Tenant-Scoped QRs</h2>
+                <select id="select-stock-model" required class="w-full px-3 py-2 rounded-xl border text-sm bg-white"></select>
+                <input type="number" id="input-quantity" required min="1" max="500" value="10" class="w-full px-3 py-2 rounded-xl border text-sm">
+                <button type="submit" class="w-full bg-emerald-600 text-white font-semibold py-2.5 rounded-xl text-sm">Generate Unique QRs</button>
+            </form>
+        </section>
+
+        <!-- 3. POS SCANNER -->
+        <section id="view-scanner" class="hidden max-w-2xl mx-auto bg-white p-5 rounded-2xl border space-y-4">
+            <div class="flex gap-2">
+                <button id="mode-sell" onclick="setScanMode('SELL')" class="flex-1 py-2.5 rounded-xl text-sm font-bold bg-emerald-600 text-white">SELL ITEM</button>
+                <button id="mode-return" onclick="setScanMode('RETURN')" class="flex-1 py-2.5 rounded-xl text-sm font-bold bg-slate-100 text-slate-700">RETURN ITEM</button>
+            </div>
+            <div class="flex gap-2">
+                <input type="text" id="manual-serial-input" placeholder="Scan QR or enter Serial..." class="flex-1 px-3 py-2 rounded-xl border text-sm font-mono uppercase">
+                <button onclick="handleVerifiedScan(document.getElementById('manual-serial-input').value, 'POS')" class="px-4 py-2 bg-indigo-600 text-white text-sm font-bold rounded-xl">Process</button>
+            </div>
+            <div id="scan-result-box" class="hidden p-4 rounded-xl border text-sm"></div>
+        </section>
+
+        <!-- 4. STOCK TAKING -->
+        <section id="view-stocktake" class="hidden bg-white p-5 rounded-2xl border space-y-4">
+            <div class="flex flex-wrap justify-between items-center gap-3">
+                <h2 class="font-bold">Branch Stock Taking</h2>
+                <div class="flex gap-2">
+                    <input type="text" id="st-serial-input" placeholder="Audit Serial QR..." class="px-3 py-2 rounded-xl border text-sm font-mono uppercase">
+                    <button onclick="handleVerifiedScan(document.getElementById('st-serial-input').value, 'STOCKTAKE')" class="px-4 py-2 bg-indigo-600 text-white text-xs font-bold rounded-xl">Verify Scan</button>
+                </div>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-sm">
+                    <thead class="bg-slate-50 border-b"><tr><th class="px-4 py-2">Serial QR</th><th class="px-4 py-2">Product</th><th class="px-4 py-2">Status</th><th class="px-4 py-2">Audit</th></tr></thead>
+                    <tbody id="stocktake-table-body" class="divide-y"></tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- 5. DAILY CASH HISTORY -->
+        <section id="view-history" class="hidden bg-white p-5 rounded-2xl border space-y-4">
+            <div class="flex justify-between items-center">
+                <h2 class="font-bold">Daily Cash Ledger</h2>
+                <input type="date" id="history-date-picker" onchange="renderDailyHistory()" class="px-3 py-2 rounded-xl border text-sm">
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-sm">
+                    <thead class="bg-slate-50 border-b"><tr><th class="px-4 py-2">Time</th><th class="px-4 py-2">Type</th><th class="px-4 py-2">Serial</th><th class="px-4 py-2">Item</th><th class="px-4 py-2 text-right">Amount</th></tr></thead>
+                    <tbody id="history-table-body" class="divide-y"></tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- 6. PRINT QR -->
+        <section id="view-qr-print" class="hidden space-y-4">
+            <div class="bg-white p-4 rounded-2xl border flex justify-between items-center">
+                <h2 class="font-bold text-sm">Printable QR Labels (1 per Paper)</h2>
+                <button onclick="window.print()" class="bg-indigo-600 text-white px-4 py-2 rounded-xl text-xs font-bold">Print Sheets</button>
+            </div>
+            <div id="qr-grid-preview" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4"></div>
+        </section>
+
+        <!-- 7. BRANCHES & STAFF (WITH BACKEND QUOTA ENFORCEMENT) -->
+        <section id="view-users" class="hidden grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <div class="bg-white p-5 rounded-2xl border space-y-4">
+                <h2 class="font-bold">Create Branch (Package-Limited)</h2>
+                <form id="form-create-branch" class="space-y-3">
+                    <input type="text" id="new-branch-name" required placeholder="Branch Name" class="w-full px-3 py-2 rounded-xl border text-sm">
+                    <input type="text" id="new-branch-code" required maxlength="6" placeholder="Code (e.g. KRK)" class="w-full px-3 py-2 rounded-xl border text-sm uppercase">
+                    <input type="text" id="new-branch-location" placeholder="Location" class="w-full px-3 py-2 rounded-xl border text-sm">
+                    <button type="submit" class="w-full bg-indigo-600 text-white font-semibold py-2.5 rounded-xl text-sm">Create Branch</button>
+                </form>
+                <div id="branches-list" class="divide-y text-sm"></div>
+            </div>
+            <div class="bg-white p-5 rounded-2xl border space-y-4">
+                <h2 class="font-bold">Authorized Staff Members</h2>
+                <div id="users-list" class="divide-y text-sm"></div>
+            </div>
+        </section>
+
+        <!-- 8. HGTSL CENTRAL ADMINISTRATION DASHBOARD -->
+        <section id="view-hgtsl" class="hidden space-y-5">
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                <div class="bg-white p-4 rounded-2xl border"><p class="text-xs text-slate-500">Total Businesses</p><h3 id="hgtsl-total-biz" class="text-2xl font-bold mt-1">0</h3></div>
+                <div class="bg-white p-4 rounded-2xl border"><p class="text-xs text-slate-500">Active Subscriptions</p><h3 id="hgtsl-active-subs" class="text-2xl font-bold text-emerald-600 mt-1">0</h3></div>
+                <div class="bg-white p-4 rounded-2xl border"><p class="text-xs text-slate-500">Pending Payments</p><h3 id="hgtsl-pending-pay" class="text-2xl font-bold text-amber-600 mt-1">0</h3></div>
+                <div class="bg-white p-4 rounded-2xl border"><p class="text-xs text-slate-500">Total Verified Revenue</p><h3 id="hgtsl-revenue" class="text-xl font-bold text-indigo-700 mt-1">Tshs 0</h3></div>
+            </div>
+            <div class="bg-white rounded-2xl border overflow-x-auto">
+                <div class="p-4 border-b font-bold text-sm">Registered Tenant Businesses</div>
+                <table class="w-full text-left text-xs">
+                    <thead class="bg-slate-50 border-b"><tr><th class="px-4 py-2">Business ID</th><th class="px-4 py-2">Legal Name</th><th class="px-4 py-2">Plan</th><th class="px-4 py-2">Status</th><th class="px-4 py-2">Expiry</th></tr></thead>
+                    <tbody id="hgtsl-biz-table" class="divide-y"></tbody>
+                </table>
+            </div>
+            <div class="bg-white rounded-2xl border overflow-x-auto">
+                <div class="p-4 border-b font-bold text-sm">Payment Approvals</div>
+                <table class="w-full text-left text-xs">
+                    <thead class="bg-slate-50 border-b"><tr><th class="px-4 py-2">Business</th><th class="px-4 py-2">Method / Ref</th><th class="px-4 py-2">Amount</th><th class="px-4 py-2">Status</th><th class="px-4 py-2 text-right">Action</th></tr></thead>
+                    <tbody id="hgtsl-pay-table" class="divide-y"></tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+
+    <div id="print-area" class="hidden"></div>
+
+    <script>
+        const SUPABASE_URL = 'https://yslozlmrwltbwjcpyeua.supabase.co';
+        const SUPABASE_ANON_KEY = 'sb_publishable_Jmixt9m2zT4Ua-01ghCCBQ_2tJU07TP';
+        const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+        const state = {
+            session: null,
+            membership: null,
+            business: null,
+            subscription: null,
+            plan: null,
+            isPlatformAdmin: false,
+            activeBranchId: null,
+            branches: [],
+            memberships: [],
+            models: [],
+            devices: [],
+            logs: [],
+            plans: [],
+            scannedSet: new Set(),
+            scanMode: 'SELL'
+        };
+
+        const fmt = (v) => `Tshs ${Number(v || 0).toLocaleString(undefined, { maximumFractionDigits: 0 })}`;
+        const todayIso = () => new Date().toISOString().slice(0, 10);
+        const toast = (msg, err = false) => {
+            const el = document.createElement('div');
+            el.className = `${err ? 'bg-rose-600' : 'bg-emerald-600'} text-white px-4 py-3 rounded-xl shadow-lg text-xs font-semibold`;
+            el.textContent = msg;
+            document.getElementById('toast-container').appendChild(el);
+            setTimeout(() => el.remove(), 4500);
+        };
+
+        function switchAuthTab(t) {
+            document.getElementById('form-login').classList.toggle('hidden', t !== 'login');
+            document.getElementById('form-register-business').classList.toggle('hidden', t !== 'register');
+            document.getElementById('auth-tab-login').className = t === 'login' ? 'py-3 bg-indigo-50 text-indigo-700 border-b-2 border-indigo-600' : 'py-3 text-slate-500 border-b-2 border-transparent';
+            document.getElementById('auth-tab-register').className = t === 'register' ? 'py-3 bg-indigo-50 text-indigo-700 border-b-2 border-indigo-600' : 'py-3 text-slate-500 border-b-2 border-transparent';
+        }
+
+        async function loadPlans() {
+            const { data } = await supabaseClient.from('subscription_plans').select('*').eq('is_active', true).order('monthly_price');
+            state.plans = data || [];
+            document.getElementById('reg-plan-code').innerHTML = state.plans.map(p =>
+                `<option value="${p.code}">${p.name} — ${fmt(p.monthly_price)}/mo (${p.max_branches} branches, ${p.max_employees} staff)</option>`
+            ).join('');
+        }
+
+        document.getElementById('form-login').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const email = document.getElementById('login-email').value.trim();
+            const password = document.getElementById('login-password').value;
+            const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
+            if (error) return toast(error.message, true);
+            await bootstrapSession(data.session);
+        });
+
+        document.getElementById('form-register-business').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const email = document.getElementById('reg-email').value.trim();
+            const password = document.getElementById('reg-password').value;
+            const ownerName = document.getElementById('reg-owner-name').value.trim();
+            const { data: authData, error: authErr } = await supabaseClient.auth.signUp({ email, password });
+            if (authErr) return toast(authErr.message, true);
+            if (!authData.session) return toast('Account created! Please verify your email, then sign in.');
+
+            const { error: rpcErr } = await supabaseClient.rpc('register_new_business', {
+                p_legal_name: document.getElementById('reg-legal-name').value.trim(),
+                p_trading_name: document.getElementById('reg-legal-name').value.trim(),
+                p_category: 'General Retail',
+                p_phone: document.getElementById('reg-phone').value.trim(),
+                p_address: document.getElementById('reg-address').value.trim(),
+                p_plan_code: document.getElementById('reg-plan-code').value,
+                p_billing_cycle: 'MONTHLY',
+                p_owner_name: ownerName
+            });
+            if (rpcErr) return toast(rpcErr.message, true);
+            toast('Business registered! Submit payment to activate your subscription.');
+            await bootstrapSession(authData.session);
+        });
+
+        async function bootstrapSession(session) {
+            state.session = session;
+            document.getElementById('auth-modal').classList.add('hidden');
+            document.getElementById('btn-logout').classList.remove('hidden');
+
+            const { data: adminRow } = await supabaseClient.from('platform_admins').select('*').eq('user_id', session.user.id).eq('is_active', true).maybeSingle();
+            state.isPlatformAdmin = !!adminRow;
+            document.getElementById('tab-hgtsl').classList.toggle('hidden', !state.isPlatformAdmin);
+
+            const { data: mems } = await supabaseClient.from('business_memberships').select('*, businesses(*)').eq('user_id', session.user.id).eq('status', 'ACTIVE').limit(1);
+            if (mems?.length) {
+                state.membership = mems[0];
+                state.business = mems[0].businesses;
+                document.getElementById('header-biz-code').textContent = state.business.business_code;
+                document.getElementById('current-user-label').textContent = `${state.membership.full_name} (${state.membership.role})`;
+                await refreshAppData();
+                switchTab('dashboard');
+            } else if (state.isPlatformAdmin) {
+                document.getElementById('current-user-label').textContent = 'HGTSL Platform Admin';
+                switchTab('hgtsl');
+                await loadHgtslDashboard();
+            } else {
+                toast('No active business membership assigned to this account.', true);
+            }
+            lucide.createIcons();
+        }
+
+        async function refreshAppData() {
+            if (!state.business) return;
+            const bizId = state.business.id;
+            const [subRes, brRes, memRes, modRes, devRes, logRes] = await Promise.all([
+                supabaseClient.from('business_subscriptions').select('*, subscription_plans(*)').eq('business_id', bizId).order('created_at', { ascending: false }).limit(1).maybeSingle(),
+                supabaseClient.from('branches').select('*').eq('business_id', bizId).order('created_at'),
+                supabaseClient.from('business_memberships').select('*').eq('business_id', bizId),
+                supabaseClient.from('models').select('*').eq('business_id', bizId).order('created_at'),
+                supabaseClient.from('devices').select('*').eq('business_id', bizId).order('serial'),
+                supabaseClient.from('activity_logs').select('*').eq('business_id', bizId).order('created_at', { ascending: false }).limit(300)
+            ]);
+            state.subscription = subRes.data;
+            state.plan = subRes.data?.subscription_plans;
+            state.branches = brRes.data || [];
+            state.memberships = memRes.data || [];
+            state.models = modRes.data || [];
+            state.devices = devRes.data || [];
+            state.logs = logRes.data || [];
+            if (!state.activeBranchId) state.activeBranchId = state.membership?.branch_id || state.branches[0]?.id || null;
+
+            const isSubActive = state.subscription?.status === 'ACTIVE' && new Date(state.subscription.expiry_date) >= new Date();
+            document.getElementById('expired-banner').classList.toggle('hidden', isSubActive);
+            const badge = document.getElementById('sub-status-badge');
+            badge.classList.remove('hidden');
+            badge.textContent = `${state.plan?.name || 'No Plan'} • ${isSubActive ? 'ACTIVE' : (state.subscription?.status || 'EXPIRED')}`;
+            badge.className = `text-xs font-bold px-3 py-1.5 rounded-full border ${isSubActive ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-rose-50 text-rose-700 border-rose-200'}`;
+
+            renderBranchSwitcher();
+            updateDashboard();
+            refreshModelSelect();
+            renderBranchesAndStaff();
+            renderPrintableQRs();
+        }
+
+        function renderBranchSwitcher() {
+            const sel = document.getElementById('select-active-branch');
+            sel.classList.remove('hidden');
+            sel.innerHTML = `<option value="ALL">All Branches</option>` + state.branches.map(b => `<option value="${b.id}">${b.name} (${b.code})</option>`).join('');
+            sel.value = state.activeBranchId || 'ALL';
+            document.getElementById('header-branch-subtitle').textContent = state.business.legal_name;
+        }
+        function changeActiveBranch(id) { state.activeBranchId = id; updateDashboard(); refreshModelSelect(); }
+        function inBranch(bid) { return state.activeBranchId === 'ALL' || !state.activeBranchId || bid === state.activeBranchId; }
+
+        function updateDashboard() {
+            const maxB = state.subscription?.custom_max_branches ?? state.plan?.max_branches ?? 0;
+            const maxE = state.subscription?.custom_max_employees ?? state.plan?.max_employees ?? 0;
+            document.getElementById('stat-quotas').textContent = `Branches: ${state.branches.length}/${maxB} • Staff: ${state.memberships.length}/${maxE}`;
+            const bDev = state.devices.filter(d => inBranch(d.branch_id));
+            const bLog = state.logs.filter(l => l.log_date === todayIso() && inBranch(l.branch_id));
+            document.getElementById('stat-in-stock').textContent = bDev.filter(d => d.status === 'IN_STOCK').length;
+            document.getElementById('stat-sold-today').textContent = bLog.filter(l => l.type === 'SOLD').length;
+            document.getElementById('stat-cash-today').textContent = fmt(bLog.reduce((s, l) => s + (l.type === 'SOLD' ? Number(l.amount) : l.type === 'RETURN' ? -Number(l.amount) : 0), 0));
+            document.getElementById('dashboard-model-table').innerHTML = state.models.filter(m => inBranch(m.branch_id)).map(m =>
+                `<tr><td class="px-4 py-2 font-semibold">${m.brand} ${m.name}</td><td class="px-4 py-2">${m.category}</td><td class="px-4 py-2">${state.devices.filter(d => d.model_id === m.id && d.status === 'IN_STOCK').length}</td><td class="px-4 py-2">${state.devices.filter(d => d.model_id === m.id && d.status === 'SOLD').length}</td><td class="px-4 py-2">${fmt(m.price)}</td></tr>`
+            ).join('');
+        }
+
+        function refreshModelSelect() {
+            document.getElementById('select-stock-model').innerHTML = state.models.map(m => `<option value="${m.id}">${m.brand} ${m.name} — ${fmt(m.price)}</option>`).join('');
+        }
+
+        document.getElementById('form-create-model').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const branchId = state.activeBranchId !== 'ALL' ? state.activeBranchId : state.branches[0]?.id;
+            const { error } = await supabaseClient.from('models').insert([{
+                id: 'm_' + Date.now(), business_id: state.business.id, branch_id: branchId,
+                brand: document.getElementById('input-brand').value.trim(),
+                category: document.getElementById('input-category').value.trim(),
+                name: document.getElementById('input-model').value.trim(),
+                price: parseFloat(document.getElementById('input-price').value)
+            }]);
+            if (error) return toast(error.message, true);
+            e.target.reset(); toast('Product saved.'); await refreshAppData();
+        });
+
+        document.getElementById('form-bulk-stock').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const m = state.models.find(x => x.id === document.getElementById('select-stock-model').value);
+            const qty = parseInt(document.getElementById('input-quantity').value, 10);
+            if (!m) return;
+            const bizCode = state.business.business_code.replace('BUS-', 'B');
+            const br = state.branches.find(b => b.id === m.branch_id)?.code || 'MAIN';
+            const prefix = `${bizCode}-${br}-${m.brand.slice(0,3).toUpperCase()}-${Date.now().toString().slice(-4)}`;
+            const rows = Array.from({ length: qty }, (_, i) => ({
+                serial: `${prefix}-${String(i + 1).padStart(4, '0')}`,
+                business_id: state.business.id, model_id: m.id, branch_id: m.branch_id, status: 'IN_STOCK',
+                display_time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+            }));
+            const { error } = await supabaseClient.from('devices').insert(rows);
+            if (error) return toast(error.message, true);
+            toast(`Generated ${qty} unique QR items.`); await refreshAppData(); switchTab('qr-print');
+        });
+
+        function setScanMode(m) {
+            state.scanMode = m;
+            document.getElementById('mode-sell').className = m === 'SELL' ? 'flex-1 py-2.5 rounded-xl text-sm font-bold bg-emerald-600 text-white' : 'flex-1 py-2.5 rounded-xl text-sm font-bold bg-slate-100 text-slate-700';
+            document.getElementById('mode-return').className = m === 'RETURN' ? 'flex-1 py-2.5 rounded-xl text-sm font-bold bg-amber-600 text-white' : 'flex-1 py-2.5 rounded-xl text-sm font-bold bg-slate-100 text-slate-700';
+        }
+
+        async function handleVerifiedScan(raw, ctx) {
+            const serial = String(raw || '').trim().toUpperCase();
+            const dev = state.devices.find(d => d.serial === serial);
+            if (!dev) return toast(`Item not found in your business: ${serial}`, true);
+            if (ctx === 'STOCKTAKE') { state.scannedSet.add(serial); renderStocktakeTable(); return toast(`Verified ${serial}`); }
+            const mod = state.models.find(m => m.id === dev.model_id);
+            const nextStatus = state.scanMode === 'SELL' ? 'SOLD' : 'IN_STOCK';
+            if (dev.status === nextStatus) return toast(`Item is already ${nextStatus}`, true);
+            const { error } = await supabaseClient.from('devices').update({ status: nextStatus }).eq('serial', serial).eq('business_id', state.business.id);
+            if (error) return toast(error.message, true);
+            await supabaseClient.from('daily_cash_history').insert([{
+                business_id: state.business.id, branch_id: dev.branch_id, entry_date: todayIso(),
+                entry_time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                type: state.scanMode === 'SELL' ? 'SOLD' : 'RETURN', serial, item_label: `${mod?.brand || ''} ${mod?.name || ''}`,
+                payment_method: state.scanMode === 'SELL' ? 'Cash' : 'Refund', currency: 'TZS', amount: mod?.price || 0, actor: state.membership.full_name
+            }]);
+            document.getElementById('scan-result-box').classList.remove('hidden');
+            document.getElementById('scan-result-box').textContent = `${state.scanMode} verified: ${serial} (${fmt(mod?.price || 0)})`;
+            await refreshAppData();
+        }
+
+        function renderStocktakeTable() {
+            document.getElementById('stocktake-table-body').innerHTML = state.devices.filter(d => inBranch(d.branch_id)).map(d => {
+                const m = state.models.find(x => x.id === d.model_id);
+                const audit = d.status === 'SOLD' ? 'Sold' : state.scannedSet.has(d.serial) ? 'Verified' : 'MISSING';
+                return `<tr><td class="px-4 py-2 font-mono">${d.serial}</td><td class="px-4 py-2">${m?.brand || ''} ${m?.name || ''}</td><td class="px-4 py-2">${d.status}</td><td class="px-4 py-2 font-bold ${audit === 'MISSING' ? 'text-rose-600' : 'text-emerald-600'}">${audit}</td></tr>`;
+            }).join('');
+        }
+
+        async function renderDailyHistory() {
+            const d = document.getElementById('history-date-picker').value || todayIso();
+            const { data } = await supabaseClient.from('daily_cash_history').select('*').eq('business_id', state.business.id).eq('entry_date', d).order('created_at', { ascending: false });
+            document.getElementById('history-table-body').innerHTML = (data || []).map(r =>
+                `<tr><td class="px-4 py-2 font-mono text-xs">${r.entry_time}</td><td class="px-4 py-2 font-bold">${r.type}</td><td class="px-4 py-2 font-mono text-xs">${r.serial}</td><td class="px-4 py-2">${r.item_label}</td><td class="px-4 py-2 text-right font-bold">${fmt(r.amount)}</td></tr>`
+            ).join('');
+        }
+
+        function renderPrintableQRs() {
+            const grid = document.getElementById('qr-grid-preview'), print = document.getElementById('print-area');
+            grid.innerHTML = ''; print.innerHTML = '';
+            state.devices.filter(d => d.status === 'IN_STOCK' && inBranch(d.branch_id)).slice(0, 60).forEach((d, i) => {
+                grid.insertAdjacentHTML('beforeend', `<div class="bg-white p-3 rounded-xl border text-center"><div id="q-${i}" class="flex justify-center"></div><p class="font-mono text-[11px] mt-1">${d.serial}</p></div>`);
+                print.insertAdjacentHTML('beforeend', `<div class="qr-single-sheet"><p>${state.business.legal_name}</p><div id="qs-${i}" class="my-4"></div><p class="font-mono font-bold text-lg">${d.serial}</p></div>`);
+                setTimeout(() => {
+                    new QRCode(document.getElementById(`q-${i}`), { text: d.serial, width: 96, height: 96 });
+                    new QRCode(document.getElementById(`qs-${i}`), { text: d.serial, width: 220, height: 220 });
+                }, 0);
+            });
+        }
+
+        document.getElementById('form-create-branch').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const { error } = await supabaseClient.from('branches').insert([{
+                id: 'br_' + Date.now(), business_id: state.business.id,
+                name: document.getElementById('new-branch-name').value.trim(),
+                code: document.getElementById('new-branch-code').value.trim().toUpperCase(),
+                location: document.getElementById('new-branch-location').value.trim(), status: 'ACTIVE'
+            }]);
+            if (error) return toast(error.message, true);
+            e.target.reset(); toast('Branch created!'); await refreshAppData();
+        });
+
+        function renderBranchesAndStaff() {
+            document.getElementById('branches-list').innerHTML = state.branches.map(b => `<div class="py-2 flex justify-between"><span><strong>${b.name}</strong> (${b.code})</span><span class="text-xs text-slate-500">${b.location || ''}</span></div>`).join('');
+            document.getElementById('users-list').innerHTML = state.memberships.map(m => `<div class="py-2 flex justify-between"><span><strong>${m.full_name}</strong> (${m.role})</span><span class="text-xs text-slate-500">${m.email}</span></div>`).join('');
+        }
+
+        function openBillingModal() {
+            const maxB = state.subscription?.custom_max_branches ?? state.plan?.max_branches ?? 0;
+            const maxE = state.subscription?.custom_max_employees ?? state.plan?.max_employees ?? 0;
+            document.getElementById('billing-summary').innerHTML = `
+                <p><strong>Business ID:</strong> ${state.business?.business_code}</p>
+                <p><strong>Package:</strong> ${state.plan?.name || 'None'} (${state.subscription?.status || 'NONE'})</p>
+                <p><strong>Expiry:</strong> ${state.subscription?.expiry_date ? new Date(state.subscription.expiry_date).toLocaleDateString() : '-'}</p>
+                <p><strong>Quotas Used:</strong> ${state.branches.length}/${maxB} branches • ${state.memberships.length}/${maxE} employees</p>`;
+            document.getElementById('billing-modal').classList.remove('hidden');
+        }
+
+        document.getElementById('form-submit-payment').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const { error } = await supabaseClient.from('payment_records').insert([{
+                business_id: state.business.id, subscription_id: state.subscription?.id,
+                amount: parseFloat(document.getElementById('pay-amount').value),
+                currency: 'TZS', method: document.getElementById('pay-method').value,
+                reference: document.getElementById('pay-reference').value.trim(), status: 'PENDING'
+            }]);
+            if (error) return toast(error.message, true);
+            toast('Payment reference submitted for HGTSL verification.');
+            document.getElementById('billing-modal').classList.add('hidden');
+        });
+
+        async function loadHgtslDashboard() {
+            if (!state.isPlatformAdmin) return;
+            const [bizRes, subRes, payRes] = await Promise.all([
+                supabaseClient.from('businesses').select('*').order('created_at', { ascending: false }),
+                supabaseClient.from('business_subscriptions').select('*, subscription_plans(name)'),
+                supabaseClient.from('payment_records').select('*, businesses(business_code, legal_name)').order('created_at', { ascending: false })
+            ]);
+            const businesses = bizRes.data || [], subs = subRes.data || [], pays = payRes.data || [];
+            document.getElementById('hgtsl-total-biz').textContent = businesses.length;
+            document.getElementById('hgtsl-active-subs').textContent = subs.filter(s => s.status === 'ACTIVE').length;
+            document.getElementById('hgtsl-pending-pay').textContent = pays.filter(p => p.status === 'PENDING').length;
+            document.getElementById('hgtsl-revenue').textContent = fmt(pays.filter(p => p.status === 'VERIFIED').reduce((s, p) => s + Number(p.amount), 0));
+            document.getElementById('hgtsl-biz-table').innerHTML = businesses.map(b => {
+                const s = subs.find(x => x.business_id === b.id);
+                return `<tr><td class="px-4 py-2 font-mono font-bold">${b.business_code}</td><td class="px-4 py-2">${b.legal_name}</td><td class="px-4 py-2">${s?.subscription_plans?.name || '-'}</td><td class="px-4 py-2 font-bold">${s?.status || 'NONE'}</td><td class="px-4 py-2">${s?.expiry_date ? new Date(s.expiry_date).toLocaleDateString() : '-'}</td></tr>`;
+            }).join('');
+            document.getElementById('hgtsl-pay-table').innerHTML = pays.map(p =>
+                `<tr><td class="px-4 py-2 font-mono">${p.businesses?.business_code || ''}</td><td class="px-4 py-2">${p.method} • ${p.reference}</td><td class="px-4 py-2 font-bold">${fmt(p.amount)}</td><td class="px-4 py-2">${p.status}</td><td class="px-4 py-2 text-right">${p.status === 'PENDING' ? `<button onclick="approvePayment('${p.id}')" class="px-2.5 py-1 bg-emerald-600 text-white rounded text-xs font-bold">Approve (+30d)</button>` : '—'}</td></tr>`
+            ).join('');
+        }
+
+        async function approvePayment(id) {
+            const { error } = await supabaseClient.rpc('hgtsl_approve_payment', { p_payment_id: id, p_duration_days: 30 });
+            if (error) return toast(error.message, true);
+            toast('Payment verified & subscription extended +30 days.');
+            await loadHgtslDashboard();
+        }
+
+        function switchTab(tab) {
+            document.querySelectorAll('main > section').forEach(s => s.classList.add('hidden'));
+            document.getElementById(`view-${tab}`).classList.remove('hidden');
+            if (tab === 'stocktake') renderStocktakeTable();
+            if (tab === 'history') renderDailyHistory();
+            if (tab === 'hgtsl') loadHgtslDashboard();
+        }
+
+        async function logoutUser() { await supabaseClient.auth.signOut(); location.reload(); }
+
+        window.onload = async () => {
+            document.getElementById('history-date-picker').value = todayIso();
+            await loadPlans();
+            const { data } = await supabaseClient.auth.getSession();
+            if (data.session) await bootstrapSession(data.session);
+            lucide.createIcons();
+        };
+    </script>
+</body>
+</html>
